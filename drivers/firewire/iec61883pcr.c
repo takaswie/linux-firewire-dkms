@@ -103,7 +103,7 @@ int iec61883pcr_add_unit(const char *name)
 	if (!unit_group)
 		return -ENOMEM;
 
-	config_group_init_type_name(&unit_group->group, name, &unit_group_type);
+	config_group_init_type_name(&unit_group->group, "unit0", &unit_group_type);
 
 	return configfs_register_group(&function_unit_group, &unit_group->group);
 }
@@ -128,12 +128,8 @@ struct iec61883pcr_node {
 
 static int node_allow_unit_link(struct config_item *src, struct config_item *target)
 {
-	//struct iec61883pcr_node *node = container_of(src, typeof(*node), item);
-
-	if (target->ci_type != &function_unit_group_type)
+	if (target->ci_type != &unit_item_type)
 		return -EINVAL;
-
-	struct iec61883pcr_unit *unit = container_of(target, typeof(*unit), item);
 
 	return 0;
 }
@@ -147,7 +143,7 @@ static const struct configfs_item_operations node_item_ops = {
 	.drop_link = node_drop_unit_link,
 };
 
-static const struct config_item_type node_item_type = {
+static const struct config_item_type node_group_type = {
 	.ct_owner = THIS_MODULE,
 	.ct_item_ops = &node_item_ops,
 };
@@ -159,7 +155,7 @@ int iec61883pcr_add_node(const char *name)
 	if (!node)
 		return -ENOMEM;
 
-	config_group_init_type_name(&node->group, name, &node_item_type);
+	config_group_init_type_name(&node->group, "node0", &node_group_type);
 
 	return configfs_register_group(&module_hierachy_group, &node->group);
 }
@@ -183,7 +179,12 @@ static int __init iec61883pcr_init(void)
 				    &function_unit_group_type);
 	configfs_add_default_group(&function_unit_group, &configfs_root.su_group);
 
-	return configfs_register_subsystem(&configfs_root);
+	int err = configfs_register_subsystem(&configfs_root);
+
+	iec61883pcr_add_node("hoge");
+	iec61883pcr_add_unit("pero");
+
+	return err;
 }
 module_init(iec61883pcr_init);
 
