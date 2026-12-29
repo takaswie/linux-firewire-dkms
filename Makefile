@@ -26,6 +26,8 @@ else
 KERNEL_SOURCE_DIR := /lib/modules/$(shell uname -r)/build
 endif
 
+export CONFIG_IEC61883PCR_CONFIGFS=m
+
 # Utilize GNU Make 'Target-specific Variable Values' to introduce some variables locally in each
 # targets. The one prefixed with 'export' special keyword is going to be introduced to sub-make
 # processes.

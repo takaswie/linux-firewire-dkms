@@ -190,4 +190,10 @@ config FIREWIRE_NOSY
 
 	  If unsure, say N.
 
+menuconfig IEC61883PCR_CONFIGFS
+	tristate "IEC 61883 PCR support via ConfigFS"
+	depends on FIREWIRE
+	help
+	  some nice text.
+
 endmenu
