@@ -80,6 +80,7 @@ extern const struct bus_type fw_bus_type;
 
 struct fw_card_driver;
 struct fw_node;
+struct ieee1212_node_device;
 
 struct fw_card {
 	const struct fw_card_driver *driver;
@@ -147,6 +148,8 @@ struct fw_card {
 
 	struct workqueue_struct *isoc_wq;
 	struct workqueue_struct *async_wq;
+
+	struct ieee1212_node_device *ieee1212_node;
 };
 
 static inline struct fw_card *fw_card_get(struct fw_card *card)
@@ -236,6 +239,9 @@ struct fw_device {
 	work_func_t workfn;
 	struct delayed_work work;
 	struct fw_attribute_group attribute_group;
+
+	// Available only with local node.
+	struct ieee1212_node_device *ieee1212_node;
 };
 
 #define fw_device(dev)	container_of_const(dev, struct fw_device, device)

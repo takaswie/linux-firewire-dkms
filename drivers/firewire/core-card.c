@@ -23,6 +23,8 @@
 #include <linux/atomic.h>
 #include <asm/byteorder.h>
 
+#include "ieee1212_module.h"
+
 #include "core.h"
 #include <trace/events/firewire.h>
 
@@ -650,6 +652,11 @@ int fw_card_add(struct fw_card *card, u32 max_receive, u32 link_speed, u64 guid,
 	if (!async_wq)
 		return -ENOMEM;
 
+	struct ieee1212_node_device *ieee1212_node =
+		devm_ieee1212_module_create_node(card->device, card->index);
+	if ((ret = PTR_ERR(ieee1212_node)) < 0)
+		return ret;
+
 	card->isoc_wq = isoc_wq;
 	card->async_wq = async_wq;
 	card->max_receive = max_receive;
@@ -657,14 +664,31 @@ int fw_card_add(struct fw_card *card, u32 max_receive, u32 link_speed, u64 guid,
 	card->guid = guid;
 
 	scoped_guard(mutex, &card_mutex) {
+		unsigned int config_rom_generation = card->config_rom_generation;
+
 		generate_config_rom(card, tmp_config_rom);
-		ret = smp_load_acquire(&card->driver)->enable(card, tmp_config_rom,
-							      config_rom_length);
+
+		ieee1212_node_device_copy_config_rom(ieee1212_node, tmp_config_rom,
+						     config_rom_length, config_rom_generation);
+
+		ret = ieee1212_module_register_node(ieee1212_node);
 		if (ret < 0) {
 			card->isoc_wq = NULL;
 			card->async_wq = NULL;
 			return ret;
 		}
+		card->ieee1212_node = ieee1212_node;
+
+		ret = smp_load_acquire(&card->driver)->enable(card, tmp_config_rom,
+							      config_rom_length);
+		if (ret < 0) {
+			card->isoc_wq = NULL;
+			card->async_wq = NULL;
+			ieee1212_module_unregister_node(ieee1212_node);
+			card->ieee1212_node = NULL;
+			return ret;
+		}
+
 		retain_and_null_ptr(isoc_wq);
 		retain_and_null_ptr(async_wq);
 
@@ -824,6 +848,9 @@ void fw_core_remove_card(struct fw_card *card)
 	};
 
 	might_sleep();
+
+	ieee1212_module_unregister_node(card->ieee1212_node);
+	card->ieee1212_node = NULL;
 
 	card->driver->update_phy_reg(card, 4,
 				     PHY_LINK_ACTIVE | PHY_CONTENDER, 0);
