@@ -7,6 +7,8 @@
 #include <linux/module.h>
 #include <linux/configfs.h>
 
+#include "ieee1212_module.h"
+
 MODULE_DESCRIPTION("IEC 61883 PCR service and supplemental AV/C commands");
 MODULE_AUTHOR("Takashi Sakamoto <o-takashi@sakamocchi.jp>");
 MODULE_LICENSE("GPL v2");
@@ -166,6 +168,40 @@ void iec61883pcr_remove_node(void)
 }
 EXPORT_SYMBOL_GPL(iec61883pcr_remove_node);
 
+static int ieee1212_node_probe(struct auxiliary_device *adev, const struct auxiliary_device_id *id)
+{
+	struct ieee1212_node_device *node = to_ieee1212_node_device(adev);
+	dev_warn(&node->device.dev, "probing");
+	return 0;
+}
+
+static void ieee1212_node_remove(struct auxiliary_device *adev)
+{
+	struct ieee1212_node_device *node = to_ieee1212_node_device(adev);
+	dev_warn(&node->device.dev, "removing");
+}
+
+static void ieee1212_node_alter(struct ieee1212_node_device *node)
+{
+	dev_warn(&node->device.dev, "altering");
+}
+
+static const struct auxiliary_device_id ieee1212_node_id_table[] = {
+	{ .name = IEEE1212_MODULE_BUS_NAME "." IEEE1212_MODULE_NODE_NAME },
+	{},
+};
+MODULE_DEVICE_TABLE(auxiliary, ieee1212_node_id_table);
+
+static struct ieee1212_node_driver ieee1212_node_driver = {
+	.driver = {
+		.name = "iec61883pcr",
+		.id_table = ieee1212_node_id_table,
+		.probe = ieee1212_node_probe,
+		.remove = ieee1212_node_remove,
+	},
+	.alter = ieee1212_node_alter,
+};
+
 static int __init iec61883pcr_init(void)
 {
 	config_group_init_type_name(&configfs_root.su_group, "iec61883pcr", &configfs_root_type);
@@ -180,9 +216,14 @@ static int __init iec61883pcr_init(void)
 	configfs_add_default_group(&function_unit_group, &configfs_root.su_group);
 
 	int err = configfs_register_subsystem(&configfs_root);
+	if (err < 0)
+		return err;
 
-	iec61883pcr_add_node("hoge");
-	iec61883pcr_add_unit("pero");
+	err = auxiliary_driver_register(&ieee1212_node_driver.driver);
+	if (err < 0) {
+		configfs_unregister_subsystem(&configfs_root);
+		return err;
+	}
 
 	return err;
 }
@@ -190,6 +231,7 @@ module_init(iec61883pcr_init);
 
 static void __exit iec61883pcr_exit(void)
 {
+	auxiliary_driver_unregister(&ieee1212_node_driver.driver);
 	configfs_unregister_subsystem(&configfs_root);
 }
 module_exit(iec61883pcr_exit);

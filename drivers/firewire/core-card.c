@@ -154,7 +154,27 @@ static void update_config_roms(void)
 	struct fw_card *card;
 
 	list_for_each_entry (card, &card_list, link) {
+		unsigned int config_rom_generation = card->config_rom_generation;
 		generate_config_rom(card, tmp_config_rom);
+
+		struct ieee1212_node_device *ieee1212_node = card->ieee1212_node;
+
+		ieee1212_node_device_copy_config_rom(ieee1212_node, tmp_config_rom,
+						     config_rom_length, config_rom_generation);
+
+		struct device *dev = &ieee1212_node->device.dev;
+
+		scoped_guard(device, dev) {
+		    if (dev->driver && device_is_bound(dev)) {
+		        const struct auxiliary_driver *adrv = to_auxiliary_drv(dev->driver);
+		        const struct ieee1212_node_driver *node_driver =
+				to_ieee1212_node_driver(adrv);
+
+		        if (node_driver->alter)
+				node_driver->alter(ieee1212_node);
+		    }
+		}
+
 		smp_load_acquire(&card->driver)->set_config_rom(card, tmp_config_rom,
 								config_rom_length);
 	}

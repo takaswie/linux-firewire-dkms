@@ -5,6 +5,7 @@
 // Copyright (c) 2026 Takashi Sakamoto
 
 #include <linux/auxiliary_bus.h>
+#include <linux/device-id/auxiliary.h>
 
 #define IEEE1212_MODULE_BUS_NAME	"ieee1212_module"
 #define IEEE1212_MODULE_NODE_NAME	"node"
@@ -41,7 +42,7 @@ static inline void ieee1212_node_device_copy_config_rom(struct ieee1212_node_dev
 static inline void __ieee1212_module_release_node(struct device *dev)
 {
 	struct auxiliary_device *adev = container_of(dev, typeof(*adev), dev);
-	struct ieee1212_node_device *node = container_of(adev, typeof(*node), device);
+	struct ieee1212_node_device *node = to_ieee1212_node_device(adev);
 
 	kfree(node);
 }
@@ -86,4 +87,14 @@ static inline int ieee1212_module_register_node(struct ieee1212_node_device *nod
 static inline void ieee1212_module_unregister_node(struct ieee1212_node_device *node)
 {
 	auxiliary_device_delete(&node->device);
+}
+
+struct ieee1212_node_driver {
+	struct auxiliary_driver driver;
+	void (*alter)(struct ieee1212_node_device *node);
+};
+
+static inline const struct ieee1212_node_driver *to_ieee1212_node_driver(const struct auxiliary_driver *adrv)
+{
+	return container_of_const(adrv, struct ieee1212_node_driver, driver);
 }
