@@ -10,13 +10,50 @@
 #define IEEE1212_MODULE_BUS_NAME	"ieee1212_module"
 #define IEEE1212_MODULE_NODE_NAME	"node"
 
+#define IEEE1212_CONFIG_ROM_BUS_INFO_LENGTH_MASK	0xff000000
+#define IEEE1212_CONFIG_ROM_BUS_INFO_LENGTH_SHIFT	24
+#define IEEE1212_CONFIG_ROM_BUS_INFO_CRC_LENGTH_MASK	0x00ff0000
+#define IEEE1212_CONFIG_ROM_BUS_INFO_CRC_LENGTH_SHIFT	16
+#define IEEE1212_CONFIG_ROM_BUS_INFO_CRC_MASK		0x0000ffff
+#define IEEE1212_CONFIG_ROM_BUS_INFO_CRC_SHIFT		0
+
+static inline u8 ieee1212_config_rom_get_bus_info_length(__be32 quadlet)
+{
+	return (u8)((be32_to_cpu(quadlet) & IEEE1212_CONFIG_ROM_BUS_INFO_LENGTH_MASK) >> IEEE1212_CONFIG_ROM_BUS_INFO_LENGTH_SHIFT);
+}
+
+static inline u8 ieee1212_config_rom_get_bus_info_crcc_length(__be32 quadlet)
+{
+	return (u8)((be32_to_cpu(quadlet) & IEEE1212_CONFIG_ROM_BUS_INFO_CRC_LENGTH_MASK) >> IEEE1212_CONFIG_ROM_BUS_INFO_CRC_LENGTH_SHIFT);
+}
+
+static inline u16 ieee1212_config_rom_get_bus_info_crc(__be32 quadlet)
+{
+	return (u16)((be32_to_cpu(quadlet) & IEEE1212_CONFIG_ROM_BUS_INFO_CRC_MASK) >> IEEE1212_CONFIG_ROM_BUS_INFO_CRC_SHIFT);
+}
+
+#define IEEE1212_CONFIG_ROM_BLOCK_LENGTH_MASK	0xffff0000
+#define IEEE1212_CONFIG_ROM_BLOCK_LENGTH_SHIFT	16
+#define IEEE1212_CONFIG_ROM_BLOCK_CRC_MASK	0x0000ffff
+#define IEEE1212_CONFIG_ROM_BLOCK_CRC_SHIFT	0
+
+static inline u16 ieee1212_config_rom_get_block_length(__be32 quadlet)
+{
+	return (u16)((be32_to_cpu(quadlet) & IEEE1212_CONFIG_ROM_BLOCK_LENGTH_MASK) >> IEEE1212_CONFIG_ROM_BLOCK_LENGTH_SHIFT);
+}
+
+static inline u16 ieee1212_config_rom_get_block_crc(u32 quadlet)
+{
+	return (u16)((be32_to_cpu(quadlet) & IEEE1212_CONFIG_ROM_BLOCK_CRC_MASK) >> IEEE1212_CONFIG_ROM_BLOCK_CRC_SHIFT);
+}
+
 #define IEEE1212_CONFIG_ROM_LENGTH	1024
 
 struct ieee1212_node_device {
 	struct auxiliary_device device;
 
 	struct {
-		u32 image[IEEE1212_CONFIG_ROM_LENGTH / sizeof(u32)] __guarded_by(&mutex);
+		__be32 image[IEEE1212_CONFIG_ROM_LENGTH / sizeof(__be32)] __guarded_by(&mutex);
 		unsigned int length __guarded_by(&mutex);
 		// Out of specification, but just for our convenience.
 		unsigned int generation __guarded_by(&mutex);

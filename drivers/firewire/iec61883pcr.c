@@ -6,6 +6,7 @@
 
 #include <linux/module.h>
 #include <linux/configfs.h>
+#include <linux/firewire.h>
 
 #include "ieee1212_module.h"
 
@@ -150,40 +151,70 @@ static const struct config_item_type node_group_type = {
 	.ct_item_ops = &node_item_ops,
 };
 
-int iec61883pcr_add_node(const char *name)
+static int build_units(struct device *dev, const __be32 *image, size_t length)
 {
-	struct iec61883pcr_node *node = kzalloc_obj(*node);
+	size_t offset = 1 + ieee1212_config_rom_get_bus_info_length(image[0]);
 
-	if (!node)
-		return -ENOMEM;
+	if (offset >= length)
+		return 0;
 
-	config_group_init_type_name(&node->group, "node0", &node_group_type);
+	size_t root_end = offset + 1 + ieee1212_config_rom_get_block_length(image[offset]);
+	while (++offset < root_end) {
+		int key = (be32_to_cpu(image[offset]) & 0xff000000) >> 24;
+		if (key != (CSR_DIRECTORY | CSR_UNIT))
+			continue;
 
-	return configfs_register_group(&module_hierachy_group, &node->group);
+		int value = (be32_to_cpu(image[offset]) & 0x00ffffff);
+		u16 crc = ieee1212_config_rom_get_block_crc(image[offset + value]);
+
+		dev_warn(dev, "0x%04x", crc);
+	}
+
+	return 0;
 }
-EXPORT_SYMBOL_GPL(iec61883pcr_add_node);
-
-void iec61883pcr_remove_node(void)
-{
-}
-EXPORT_SYMBOL_GPL(iec61883pcr_remove_node);
 
 static int ieee1212_node_probe(struct auxiliary_device *adev, const struct auxiliary_device_id *id)
 {
-	struct ieee1212_node_device *node = to_ieee1212_node_device(adev);
-	dev_warn(&node->device.dev, "probing");
+	struct ieee1212_node_device *ieee1212_node = to_ieee1212_node_device(adev);
+
+	char *name __free(kfree) = kasprintf(GFP_KERNEL, "node%u", adev->id);
+	if (!name)
+		return -ENOMEM;
+
+	struct iec61883pcr_node *node __free(kfree) = kzalloc_obj(*node);
+	if (!node)
+		return -ENOMEM;
+
+	config_group_init_type_name(&node->group, name, &node_group_type);
+
+	int err = configfs_register_group(&module_hierachy_group, &node->group);
+	if (err < 0)
+		return err;
+
+	auxiliary_set_drvdata(adev, no_free_ptr(node));
+
+	scoped_guard(mutex, &ieee1212_node->config_rom.mutex) {
+		int err = build_units(&ieee1212_node->device.dev, ieee1212_node->config_rom.image,
+				      ieee1212_node->config_rom.length);
+	}
+
 	return 0;
 }
 
 static void ieee1212_node_remove(struct auxiliary_device *adev)
 {
-	struct ieee1212_node_device *node = to_ieee1212_node_device(adev);
-	dev_warn(&node->device.dev, "removing");
+	struct ieee1212_node_device *ieee1212_node = to_ieee1212_node_device(adev);
+	struct iec61883pcr_node *node = auxiliary_get_drvdata(adev);
+
+	configfs_unregister_group(&node->group);
 }
 
-static void ieee1212_node_alter(struct ieee1212_node_device *node)
+static void ieee1212_node_alter(struct ieee1212_node_device *ieee1212_node)
 {
-	dev_warn(&node->device.dev, "altering");
+	scoped_guard(mutex, &ieee1212_node->config_rom.mutex) {
+		int err = build_units(&ieee1212_node->device.dev, ieee1212_node->config_rom.image,
+				      ieee1212_node->config_rom.length);
+	}
 }
 
 static const struct auxiliary_device_id ieee1212_node_id_table[] = {
